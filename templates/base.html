@@ -161,6 +161,32 @@
             padding: 0 !important;
         }
 
+        /* Fix Bootstrap 5 modal-dialog-scrollable when <form> wraps .modal-body/.modal-footer */
+        .modal-dialog-scrollable .modal-content > form {
+            display: flex;
+            flex-direction: column;
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: hidden;
+        }
+        .modal-dialog-scrollable .modal-content > form > .modal-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+        }
+        .modal-dialog-scrollable .modal-content > form > .modal-header,
+        .modal-dialog-scrollable .modal-content > form > .modal-footer {
+            flex-shrink: 0;
+        }
+        @media (max-width: 576px) {
+            .modal-dialog-scrollable {
+                height: calc(100% - 1rem);
+                max-height: calc(100dvh - 1rem);
+            }
+        }
+
         /* iOS modal input fix: prevent body scroll lock from swallowing taps */
         .modal {
             -webkit-overflow-scrolling: touch;
@@ -232,6 +258,10 @@
             padding: 12px 0 0 !important;
             background: transparent !important;
             flex-wrap: wrap;
+        }
+        #ios-sheet-body .modal-content > form {
+            display: block !important;
+            overflow: visible !important;
         }
         #ios-sheet-body form.p-3 {
             padding: 0 !important;
