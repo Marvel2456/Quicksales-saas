@@ -94,9 +94,13 @@ def product_category(request, pk):
             product_instance.save()
             messages.success(request, 'successfully created')
             # Invalidate product list cache for this organization
-            for key_pattern in cache.keys(f"product_list:org:{organization.id}:*"):
-                cache.delete(key_pattern)
+            if hasattr(cache, 'keys'):
+                for key_pattern in cache.keys(f"product_list:org:{organization.id}:*"):
+                    cache.delete(key_pattern)
             return redirect('products', pk=branch.id)
+        else:
+            err_msg = ' | '.join(f"{k}: {', '.join(v)}" for k, v in form.errors.items())
+            messages.error(request, f'Could not create product: {err_msg}')
         
     context = {
         'category': category,
@@ -138,6 +142,10 @@ def edit_product(request, pk):
             updated_product = form.save()
             messages.success(request, 'Successfully updated')
             return redirect('products', pk=updated_product.branch.id)
+        else:
+            err_msg = ' | '.join(f"{k}: {', '.join(v)}" for k, v in form.errors.items())
+            messages.error(request, f'Could not update product: {err_msg}')
+            return redirect('products', pk=product.branch.id)
     else:
         form = EditProductForm(instance=product, organization=organization, branch=product.branch)
 

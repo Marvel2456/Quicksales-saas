@@ -9,7 +9,12 @@
         <!-- Header -->
         <div class="row g-3 mb-4 align-items-center justify-content-between">
             <div class="col-auto">
-                <h1 class="app-page-title mb-0">Invoice {{ invoice.invoice_number }}</h1>
+                <h1 class="app-page-title mb-0">
+                    Invoice {{ invoice.invoice_number }}
+                    {% if invoice.is_special %}
+                    <span class="badge bg-primary-subtle text-primary border ms-2 fs-6 align-middle">Special / Pre-Order</span>
+                    {% endif %}
+                </h1>
             </div>
             <div class="col-auto d-flex flex-wrap gap-2">
                 <a href="{% url 'invoices' branch.id %}" class="btn app-btn-secondary">&larr; Back</a>
@@ -215,11 +220,17 @@
                                     </td>
                                     {% endif %}
                                     <td>
-                                        {{ item.inventory.product.product_name|default:"—" }}
+                                        <div class="fw-medium">{{ item.display_name }}</div>
                                         {% if item.selected_variation %}
-                                        <div class="small text-muted">{{ item.selected_variation }}</div>
+                                        <div class="small mt-1"><span class="badge bg-light text-dark border">Variation: {{ item.selected_variation }}</span></div>
                                         {% elif item.inventory and item.inventory.product.variation %}
                                         <div class="small text-muted">{{ item.inventory.product.variation }}</div>
+                                        {% endif %}
+                                        {% if item.custom_details %}
+                                        <div class="small text-muted mt-1">{{ item.custom_details|linebreaksbr }}</div>
+                                        {% endif %}
+                                        {% if not item.inventory and item.custom_product_name %}
+                                        <span class="badge bg-info-subtle text-info-emphasis border mt-1" style="font-size:0.7rem;">Custom Pre-Order</span>
                                         {% endif %}
                                     </td>
                                     <td>{{ item.quantity }}</td>
@@ -234,15 +245,15 @@
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="4" class="text-end fw-bold">Grand Total</td>
+                                    <td colspan="{% if invoice.show_product_images %}5{% else %}4{% endif %}" class="text-end fw-bold">Grand Total</td>
                                     <td class="fw-bold">{{ currency_symbol }}{{ invoice.total_amount|floatformat:2 }}</td>
                                 </tr>
                                 <tr>
-                                    <td colspan="4" class="text-end text-muted">Amount Paid</td>
+                                    <td colspan="{% if invoice.show_product_images %}5{% else %}4{% endif %}" class="text-end text-muted">Amount Paid</td>
                                     <td class="fw-semibold text-success">{{ currency_symbol }}{{ invoice.effective_amount_paid|floatformat:2 }}</td>
                                 </tr>
                                 <tr>
-                                    <td colspan="4" class="text-end fw-bold">Balance Due</td>
+                                    <td colspan="{% if invoice.show_product_images %}5{% else %}4{% endif %}" class="text-end fw-bold">Balance Due</td>
                                     <td class="fw-bold {% if invoice.balance_due > 0 %}text-danger{% else %}text-success{% endif %}">
                                         {{ currency_symbol }}{{ invoice.balance_due|floatformat:2 }}
                                     </td>

@@ -1,14 +1,45 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block title %}Edit Invoice {{ invoice.invoice_number }}{% endblock title %}
+{% block title %}Edit Invoice {{ invoice.invoice_number }} — {{ branch.name }}{% endblock title %}
 
 {% block content %}
+<style>
+    .inv-search-wrap { position: relative; }
+    .inv-search-dropdown {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 1050;
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+        max-height: 240px;
+        overflow-y: auto;
+        margin-top: 4px;
+    }
+    .inv-search-item {
+        padding: 8px 12px;
+        cursor: pointer;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .inv-search-item:last-child { border-bottom: none; }
+    .inv-search-item:hover { background-color: #f1f5f9; }
+</style>
+
 <div class="app-content pt-3 p-md-3 p-lg-4">
     <div class="container-xl">
 
         <div class="row g-3 mb-4 align-items-center justify-content-between">
             <div class="col-auto">
-                <h1 class="app-page-title mb-0">Edit Invoice {{ invoice.invoice_number }}</h1>
+                <h1 class="app-page-title mb-0">
+                    Edit Invoice {{ invoice.invoice_number }}
+                    {% if invoice.is_special %}
+                    <span class="badge bg-primary-subtle text-primary border ms-2 fs-6">Special / Pre-Order</span>
+                    {% endif %}
+                </h1>
+                <div class="small text-muted mt-1">{{ branch.name }} Branch &bull; All edits are logged for the Owner</div>
             </div>
             <div class="col-auto">
                 <a href="{% url 'invoice_detail' invoice.id %}" class="btn app-btn-secondary">
@@ -25,7 +56,13 @@
         {% endfor %}
         {% endif %}
 
-        <form method="POST" action="{% url 'edit_invoice' invoice.id %}">
+        {% if invoice.effective_amount_paid > 0 %}
+        <div class="alert alert-info">
+            <strong>Installment Note:</strong> {{ currency_symbol }}{{ invoice.effective_amount_paid|floatformat:2 }} has already been paid on this invoice. The updated total cannot be less than this amount.
+        </div>
+        {% endif %}
+
+        <form method="POST" action="{% url 'edit_invoice' invoice.id %}" id="editInvoiceForm">
             {% csrf_token %}
 
             <div class="row g-4">
@@ -35,32 +72,25 @@
                         <h5 class="app-card-title mb-3">Customer Details</h5>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Customer Name</label>
-                            <input type="text" name="customer_name" class="form-control"
-                                placeholder="e.g. John Doe"
-                                value="{{ invoice.customer_name|default:'' }}">
+                            <input type="text" name="customer_name" class="form-control" value="{{ invoice.customer_name|default:'' }}" placeholder="e.g. John Doe">
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Email Address</label>
-                            <input type="email" name="customer_email" class="form-control"
-                                placeholder="customer@email.com"
-                                value="{{ invoice.customer_email|default:'' }}">
+                            <input type="email" name="customer_email" class="form-control" value="{{ invoice.customer_email|default:'' }}" placeholder="customer@email.com">
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Phone Number</label>
-                            <input type="text" name="customer_phone" class="form-control"
-                                placeholder="+234..."
-                                value="{{ invoice.customer_phone|default:'' }}">
+                            <input type="text" name="customer_phone" class="form-control" value="{{ invoice.customer_phone|default:'' }}" placeholder="+234...">
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Due Date <span class="text-muted">(optional)</span></label>
-                            <input type="date" name="due_date" class="form-control"
-                                value="{{ invoice.due_date|date:'Y-m-d'|default:'' }}">
+                            <input type="date" name="due_date" class="form-control" value="{{ invoice.due_date|date:'Y-m-d'|default:'' }}">
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Payment Plan</label>
                             <select name="payment_plan" class="form-select">
                                 <option value="one_time" {% if invoice.payment_plan == 'one_time' %}selected{% endif %}>Pay Once (Full Payment)</option>
-                                <option value="installment" {% if invoice.payment_plan == 'installment' %}selected{% endif %}>Installment Payment</option>
+                                <option value="installment" {% if invoice.payment_plan == 'installment' %}selected{% endif %}>Installment / Deposit Payment</option>
                             </select>
                         </div>
                         <div class="mb-3">
@@ -74,13 +104,14 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Notes <span class="text-muted">(optional)</span></label>
-                            <textarea name="notes" class="form-control" rows="3"
-                                placeholder="Any additional information...">{{ invoice.notes|default:'' }}</textarea>
+                            <textarea name="notes" class="form-control" rows="3" placeholder="Any additional information...">{{ invoice.notes|default:'' }}</textarea>
                         </div>
+                        {% if not invoice.is_special %}
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="showProductImages" name="show_product_images" {% if invoice.show_product_images %}checked{% endif %}>
                             <label class="form-check-label fw-medium" for="showProductImages">Show product images on invoice &amp; PDF</label>
                         </div>
+                        {% endif %}
                     </div>
                 </div>
 
@@ -88,16 +119,46 @@
                 <div class="col-12 col-lg-8">
                     <div class="app-card shadow-sm p-4">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="app-card-title mb-0">Invoice Items</h5>
+                            <h5 class="app-card-title mb-0">{% if invoice.is_special %}Pre-Order / Custom Items{% else %}Invoice Items{% endif %}</h5>
                             <button type="button" class="btn btn-sm app-btn-secondary" id="addItemBtn">+ Add Item</button>
                         </div>
 
+                        {% if invoice.is_special %}
                         <div class="table-responsive">
-                            <table class="table" id="itemsTable">
+                            <table class="table align-top" id="itemsTable">
                                 <thead>
                                     <tr>
-                                        <th style="min-width:180px;">Product</th>
-                                        <th style="min-width:90px;">Qty</th>
+                                        <th style="min-width:230px;">Product Details</th>
+                                        <th style="min-width:80px;">Qty</th>
+                                        <th style="min-width:120px;">Unit Price ({{ currency_symbol }})</th>
+                                        <th style="min-width:110px;">Subtotal ({{ currency_symbol }})</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="itemsBody">
+                                    {% for item in existing_items %}
+                                    <tr class="item-row special-row">
+                                        <td>
+                                            <input type="text" name="custom_product_name[]" class="form-control mb-1" value="{{ item.custom_product_name }}" placeholder="Product name" required>
+                                            <input type="text" name="custom_variation[]" class="form-control form-control-sm mb-1" value="{{ item.selected_variation }}" placeholder="Variation / Size / Color (optional)">
+                                            <textarea name="custom_details[]" rows="2" class="form-control form-control-sm" placeholder="Specs or sourcing details (optional)">{{ item.custom_details }}</textarea>
+                                        </td>
+                                        <td><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="{{ item.quantity }}" required></td>
+                                        <td><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" value="{{ item.unit_price }}" required></td>
+                                        <td><input type="text" class="form-control special-row-total" readonly value="{{ item.total|floatformat:2 }}"></td>
+                                        <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="table-responsive" style="overflow: visible;">
+                            <table class="table align-top" id="itemsTable">
+                                <thead>
+                                    <tr>
+                                        <th style="min-width:240px;">Product &amp; Variation</th>
+                                        <th style="min-width:85px;">Qty</th>
                                         <th style="min-width:110px;">Unit Price ({{ currency_symbol }})</th>
                                         <th style="min-width:110px;">Subtotal ({{ currency_symbol }})</th>
                                         <th></th>
@@ -105,74 +166,42 @@
                                 </thead>
                                 <tbody id="itemsBody">
                                     {% for item in existing_items %}
-                                    <tr class="item-row">
+                                    <tr class="item-row standard-row"
+                                        data-init-inv-id="{{ item.inventory.id|default:'' }}"
+                                        data-init-var="{{ item.selected_variation|default:'' }}">
                                         <td>
-                                            <select name="inventory_id[]" class="form-select product-select" required>
-                                                <option value="">-- Select product --</option>
-                                                {% for inv in inventory %}
-                                                <option value="{{ inv.id }}"
-                                                    data-price="{{ inv.sale_price }}"
-                                                    {% if item.inventory.id == inv.id %}selected{% endif %}>
-                                                    {{ inv.product.product_name }} (Stock: {{ inv.quantity }})
-                                                </option>
-                                                {% endfor %}
-                                                {# If the item's inventory is no longer in the active list, still show it #}
-                                                {% if item.inventory %}
-                                                <option value="{{ item.inventory.id }}"
-                                                    data-price="{{ item.unit_price }}"
-                                                    data-existing="1"
-                                                    style="display:none;">
-                                                    {{ item.inventory.product.product_name }}
-                                                </option>
-                                                {% endif %}
+                                            <div class="inv-search-wrap">
+                                                <input type="text" class="form-control product-search-input"
+                                                       value="{% if item.inventory %}{{ item.inventory.product.product_name }}{% endif %}"
+                                                       placeholder="Search product..." autocomplete="off">
+                                                <input type="hidden" name="inventory_id[]" class="inventory-id-input" value="{{ item.inventory.id|default:'' }}" required>
+                                                <div class="inv-search-dropdown d-none"></div>
+                                            </div>
+                                            <select name="selected_variation[]" class="form-select form-select-sm variation-select mt-2 d-none">
+                                                <option value="">-- Select variation --</option>
                                             </select>
                                         </td>
-                                        <td>
-                                            <input type="number" name="quantity[]" class="form-control qty-input"
-                                                min="1" value="{{ item.quantity }}" required>
-                                        </td>
-                                        <td>
-                                            <input type="text" class="form-control unit-price-display" readonly
-                                                value="{{ item.unit_price|floatformat:2 }}">
-                                        </td>
-                                        <td>
-                                            <input type="text" class="form-control row-total" readonly
-                                                value="{{ item.total|floatformat:2 }}">
-                                        </td>
-                                        <td>
-                                            <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">✕</button>
-                                        </td>
-                                    </tr>
-                                    {% empty %}
-                                    <tr class="item-row">
-                                        <td>
-                                            <select name="inventory_id[]" class="form-select product-select" required>
-                                                <option value="">-- Select product --</option>
-                                                {% for inv in inventory %}
-                                                <option value="{{ inv.id }}" data-price="{{ inv.sale_price }}">
-                                                    {{ inv.product.product_name }} (Stock: {{ inv.quantity }})
-                                                </option>
-                                                {% endfor %}
-                                            </select>
-                                        </td>
-                                        <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
-                                        <td><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
-                                        <td><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
-                                        <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">✕</button></td>
+                                        <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="{{ item.quantity }}" required></td>
+                                        <td><input type="text" class="form-control unit-price-display" readonly value="{{ item.unit_price|floatformat:2 }}"></td>
+                                        <td><input type="text" class="form-control row-total" readonly value="{{ item.total|floatformat:2 }}"></td>
+                                        <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
                         </div>
+                        {% endif %}
 
                         <div class="d-flex justify-content-end mt-3">
-                            <h5>Grand Total: <strong class="text-success" id="grandTotal">{{ currency_symbol }}0.00</strong></h5>
+                            <div class="text-end">
+                                <h5>Grand Total: <strong class="text-success" id="grandTotal">{{ currency_symbol }}{{ invoice.total_amount|floatformat:2 }}</strong></h5>
+                            </div>
                         </div>
                     </div>
 
                     <div class="d-flex justify-content-end mt-3 gap-2">
                         <a href="{% url 'invoice_detail' invoice.id %}" class="btn btn-outline-secondary">Cancel</a>
-                        <button type="submit" class="btn app-btn-primary">Save Changes</button>
+                        <button type="submit" class="btn app-btn-primary">Save Invoice Changes</button>
                     </div>
                 </div>
             </div>
@@ -181,72 +210,172 @@
 </div>
 
 <script>
+(function() {
+    const IS_SPECIAL = {% if invoice.is_special %}true{% else %}false{% endif %};
     const CURRENCY_SYMBOL = "{{ currency_symbol }}";
     const LOCALE = {% if is_nigeria %}'en-NG'{% else %}'en-US'{% endif %};
+    const INVENTORY_LIST = {{ inventory_json|default:"[]"|safe }};
+    const INVENTORY_MAP = {};
+    INVENTORY_LIST.forEach(function(item) { INVENTORY_MAP[item.id] = item; });
+    const VARIATION_OPTIONS = {{ variation_options_json|default:"{}"|safe }};
+    const itemsBody = document.getElementById('itemsBody');
 
-    const inventoryOptions = `
-        <option value="">-- Select product --</option>
-        {% for inv in inventory %}
-        <option value="{{ inv.id }}" data-price="{{ inv.sale_price }}">{{ inv.product.product_name }} (Stock: {{ inv.quantity }})</option>
-        {% endfor %}
-    `;
-
-    function recalcRow(row) {
-        const select = row.querySelector('.product-select');
-        const qtyInput = row.querySelector('.qty-input');
-        const unitPriceDisplay = row.querySelector('.unit-price-display');
-        const rowTotal = row.querySelector('.row-total');
-
-        const selectedOption = select.options[select.selectedIndex];
-        const price = parseFloat(selectedOption?.dataset?.price || 0);
-        const qty = parseInt(qtyInput.value || 0);
-
-        unitPriceDisplay.value = price > 0 ? price.toLocaleString(LOCALE, { minimumFractionDigits: 2 }) : unitPriceDisplay.value;
-        rowTotal.value = (price * qty).toLocaleString(LOCALE, { minimumFractionDigits: 2 });
-
-        recalcTotal();
+    function escapeHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
     function recalcTotal() {
         let total = 0;
-        document.querySelectorAll('.item-row').forEach(row => {
-            const select = row.querySelector('.product-select');
-            const qtyInput = row.querySelector('.qty-input');
-            const price = parseFloat(select.options[select.selectedIndex]?.dataset?.price || 0);
-            const qty = parseInt(qtyInput.value || 0);
-            total += price * qty;
-        });
+        if (IS_SPECIAL) {
+            itemsBody.querySelectorAll('.special-row').forEach(function(row) {
+                const qty = parseInt(row.querySelector('.special-qty-input').value || '0', 10) || 0;
+                const price = parseFloat(row.querySelector('.special-price-input').value || '0') || 0;
+                row.querySelector('.special-row-total').value = (qty * price).toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+                total += qty * price;
+            });
+        } else {
+            itemsBody.querySelectorAll('.standard-row').forEach(function(row) {
+                const invId = row.querySelector('.inventory-id-input').value;
+                const item = INVENTORY_MAP[invId];
+                const price = item ? item.price : 0;
+                const qty = parseInt(row.querySelector('.qty-input').value || '0', 10) || 0;
+                row.querySelector('.unit-price-display').value = price.toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+                row.querySelector('.row-total').value = (price * qty).toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+                total += price * qty;
+            });
+        }
         document.getElementById('grandTotal').textContent = CURRENCY_SYMBOL + total.toLocaleString(LOCALE, { minimumFractionDigits: 2 });
     }
 
-    function attachRowListeners(row) {
-        row.querySelector('.product-select').addEventListener('change', () => recalcRow(row));
-        row.querySelector('.qty-input').addEventListener('input', () => recalcRow(row));
-        row.querySelector('.remove-row-btn').addEventListener('click', () => {
-            if (document.querySelectorAll('.item-row').length > 1) {
-                row.remove();
-                recalcTotal();
+    if (IS_SPECIAL) {
+        function bindSpecialRow(row) {
+            row.querySelector('.special-qty-input').addEventListener('input', recalcTotal);
+            row.querySelector('.special-price-input').addEventListener('input', recalcTotal);
+            row.querySelector('.remove-row-btn').addEventListener('click', function() {
+                if (itemsBody.querySelectorAll('.special-row').length > 1) {
+                    row.remove();
+                    recalcTotal();
+                }
+            });
+        }
+        itemsBody.querySelectorAll('.special-row').forEach(bindSpecialRow);
+        document.getElementById('addItemBtn').addEventListener('click', function() {
+            const tr = document.createElement('tr');
+            tr.className = 'item-row special-row';
+            tr.innerHTML = `
+                <td>
+                    <input type="text" name="custom_product_name[]" class="form-control mb-1" placeholder="Product name" required>
+                    <input type="text" name="custom_variation[]" class="form-control form-control-sm mb-1" placeholder="Variation / Size / Color (optional)">
+                    <textarea name="custom_details[]" rows="2" class="form-control form-control-sm" placeholder="Specs or sourcing details (optional)"></textarea>
+                </td>
+                <td><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="1" required></td>
+                <td><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" placeholder="0.00" required></td>
+                <td><input type="text" class="form-control special-row-total" readonly placeholder="0.00"></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+            `;
+            itemsBody.appendChild(tr);
+            bindSpecialRow(tr);
+        });
+    } else {
+        function populateVars(row, invId, preselect) {
+            const varSelect = row.querySelector('.variation-select');
+            const opts = VARIATION_OPTIONS[invId] || [];
+            varSelect.innerHTML = '<option value="">-- Select variation --</option>';
+            if (opts.length > 0) {
+                opts.forEach(function(optItem) {
+                    const name = typeof optItem === 'string' ? optItem : optItem.name;
+                    const qty = typeof optItem === 'string' ? null : optItem.qty;
+                    const opt = document.createElement('option');
+                    opt.value = name;
+                    opt.textContent = (qty !== null && qty !== undefined) ? (name + ' (Stock: ' + qty + ')') : name;
+                    if (preselect && name === preselect) opt.selected = true;
+                    varSelect.appendChild(opt);
+                });
+                varSelect.classList.remove('d-none');
+                varSelect.required = true;
+            } else {
+                varSelect.classList.add('d-none');
+                varSelect.required = false;
             }
+        }
+
+        function renderDropdown(row, query) {
+            const dropdown = row.querySelector('.inv-search-dropdown');
+            const q = (query || '').trim().toLowerCase();
+            const matches = INVENTORY_LIST.filter(function(item) {
+                if (!q) return true;
+                return item.name.toLowerCase().includes(q) || item.code.toLowerCase().includes(q) || item.variation.toLowerCase().includes(q);
+            }).slice(0, 30);
+            dropdown.innerHTML = matches.length ? matches.map(function(item) {
+                return '<div class="inv-search-item" data-inv-id="' + escapeHtml(item.id) + '">' +
+                    '<div class="d-flex justify-content-between"><span class="fw-semibold small">' + escapeHtml(item.name) + '</span>' +
+                    '<span class="badge bg-success-subtle text-success border">Stock: ' + item.qty + '</span></div>' +
+                    '<div class="small text-muted">' + CURRENCY_SYMBOL + item.price.toLocaleString(LOCALE, { minimumFractionDigits: 2 }) + '</div>' +
+                '</div>';
+            }).join('') : '<div class="p-2 small text-muted text-center">No matching products</div>';
+            dropdown.classList.remove('d-none');
+        }
+
+        function bindStandardRow(row) {
+            const searchInput = row.querySelector('.product-search-input');
+            const dropdown = row.querySelector('.inv-search-dropdown');
+            searchInput.addEventListener('focus', function() { renderDropdown(row, searchInput.value); });
+            searchInput.addEventListener('input', function() {
+                row.querySelector('.inventory-id-input').value = '';
+                renderDropdown(row, searchInput.value);
+                recalcTotal();
+            });
+            dropdown.addEventListener('mousedown', function(e) {
+                const el = e.target.closest('.inv-search-item');
+                if (el) {
+                    e.preventDefault();
+                    const item = INVENTORY_MAP[el.dataset.invId];
+                    if (item) {
+                        row.querySelector('.inventory-id-input').value = item.id;
+                        searchInput.value = item.name;
+                        dropdown.classList.add('d-none');
+                        populateVars(row, item.id, '');
+                        recalcTotal();
+                    }
+                }
+            });
+            searchInput.addEventListener('blur', function() {
+                setTimeout(function() { dropdown.classList.add('d-none'); }, 150);
+            });
+            row.querySelector('.qty-input').addEventListener('input', recalcTotal);
+            row.querySelector('.remove-row-btn').addEventListener('click', function() {
+                if (itemsBody.querySelectorAll('.standard-row').length > 1) {
+                    row.remove();
+                    recalcTotal();
+                }
+            });
+            const initInv = row.dataset.initInvId;
+            if (initInv) populateVars(row, initInv, row.dataset.initVar || '');
+        }
+
+        itemsBody.querySelectorAll('.standard-row').forEach(bindStandardRow);
+        document.getElementById('addItemBtn').addEventListener('click', function() {
+            const tr = document.createElement('tr');
+            tr.className = 'item-row standard-row';
+            tr.innerHTML = `
+                <td>
+                    <div class="inv-search-wrap">
+                        <input type="text" class="form-control product-search-input" placeholder="Search product..." autocomplete="off">
+                        <input type="hidden" name="inventory_id[]" class="inventory-id-input" required>
+                        <div class="inv-search-dropdown d-none"></div>
+                    </div>
+                    <select name="selected_variation[]" class="form-select form-select-sm variation-select mt-2 d-none"><option value="">-- Select variation --</option></select>
+                </td>
+                <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
+                <td><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
+                <td><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
+                <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+            `;
+            itemsBody.appendChild(tr);
+            bindStandardRow(tr);
         });
     }
-
-    document.querySelectorAll('.item-row').forEach(row => attachRowListeners(row));
     recalcTotal();
-
-    document.getElementById('addItemBtn').addEventListener('click', () => {
-        const tbody = document.getElementById('itemsBody');
-        const newRow = document.createElement('tr');
-        newRow.className = 'item-row';
-        newRow.innerHTML = `
-            <td><select name="inventory_id[]" class="form-select product-select" required>${inventoryOptions}</select></td>
-            <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
-            <td><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
-            <td><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
-            <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">✕</button></td>
-        `;
-        tbody.appendChild(newRow);
-        attachRowListeners(newRow);
-    });
+})();
 </script>
-
 {% endblock content %}

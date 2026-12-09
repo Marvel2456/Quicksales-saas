@@ -15,7 +15,10 @@
                 </div>
                 {% endif %}
             </div>
-            <div class="col-auto">
+            <div class="col-auto d-flex flex-wrap gap-2">
+                <a href="{% url 'create_invoice' branch.id %}?type=special" class="btn btn-outline-primary">
+                    <i class="fas fa-star me-1"></i> Special / Pre-Order
+                </a>
                 <a href="{% url 'create_invoice' branch.id %}" class="btn app-btn-primary">
                     <svg width="16" height="16" fill="currentColor" class="bi bi-plus-lg me-1" viewBox="0 0 16 16">
                         <path fill-rule="evenodd"
@@ -39,6 +42,13 @@
                     <option value="partially_paid" {% if status_filter == 'partially_paid' %}selected{% endif %}>Not Completed (Installment)</option>
                     <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Paid</option>
                     <option value="closed" {% if status_filter == 'closed' %}selected{% endif %}>Closed</option>
+                </select>
+            </div>
+            <div class="col-12 col-sm-6 col-md-auto">
+                <select name="invoice_type" class="form-select">
+                    <option value="">All Types</option>
+                    <option value="standard" {% if invoice_type_filter == 'standard' %}selected{% endif %}>Standard</option>
+                    <option value="special" {% if invoice_type_filter == 'special' %}selected{% endif %}>Special / Pre-Order</option>
                 </select>
             </div>
             {% if org_role == 'owner' and branch_staff %}
@@ -94,7 +104,12 @@
                         <tbody>
                             {% for invoice in invoice_page %}
                             <tr>
-                                <td><span class="fw-semibold">{{ invoice.invoice_number }}</span></td>
+                                <td>
+                                    <span class="fw-semibold">{{ invoice.invoice_number }}</span>
+                                    {% if invoice.is_special %}
+                                    <div><span class="badge bg-primary-subtle text-primary border" style="font-size:0.7rem;">Special / Pre-Order</span></div>
+                                    {% endif %}
+                                </td>
                                 <td>
                                     <div>{{ invoice.customer_name|default:"—" }}</div>
                                     {% if invoice.customer_phone %}
