@@ -369,10 +369,15 @@ class Invoice(models.Model):
         ('one_time', 'Pay Once (Full Payment)'),
         ('installment', 'Installment Payment'),
     ]
+    INVOICE_TYPE_CHOICES = [
+        ('standard', 'Standard Invoice'),
+        ('special', 'Special / Pre-Order'),
+    ]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, blank=True, null=True, db_index=True)
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE, blank=True, null=True, db_index=True)
     created_by = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, blank=True, null=True, db_index=True)
+    invoice_type = models.CharField(max_length=20, choices=INVOICE_TYPE_CHOICES, default='standard', db_index=True)
     # Customer info — typed in manually by owner on invoice creation
     customer_name = models.CharField(max_length=255, blank=True, null=True)
     customer_email = models.EmailField(blank=True, null=True)
@@ -398,6 +403,10 @@ class Invoice(models.Model):
 
     def __str__(self):
         return f"Invoice #{self.invoice_number} - {self.customer_name}"
+
+    @property
+    def is_special(self):
+        return self.invoice_type == 'special'
 
     @property
     def get_total(self):
@@ -434,6 +443,8 @@ class InvoiceItem(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, blank=True, null=True)
     branch = models.ForeignKey(Branch, on_delete=models.CASCADE, blank=True, null=True)
     inventory = models.ForeignKey(Inventory, on_delete=models.SET_NULL, blank=True, null=True, db_index=True)
+    custom_product_name = models.CharField(max_length=255, blank=True, default='')
+    custom_details = models.TextField(blank=True, default='')
     selected_variation = models.CharField(max_length=120, blank=True, default='')
     quantity = models.IntegerField(default=1, blank=True, null=True)
     unit_price = models.FloatField(blank=True, null=True)   # snapshot of sale_price at invoice creation
@@ -445,8 +456,16 @@ class InvoiceItem(models.Model):
             models.Index(fields=['invoice']),
         ]
 
+    @property
+    def display_name(self):
+        if self.custom_product_name:
+            return self.custom_product_name
+        if self.inventory and self.inventory.product:
+            return self.inventory.product.product_name
+        return "—"
+
     def __str__(self):
-        return f"{self.inventory} x{self.quantity}"
+        return f"{self.display_name} x{self.quantity}"
 
     def save(self, *args, **kwargs):
         if self.unit_price and self.quantity:

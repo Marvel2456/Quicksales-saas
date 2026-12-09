@@ -136,22 +136,25 @@ class ProductForm(ModelForm):
         return code
 
     def clean_image(self):
+        from django.core.files.uploadedfile import UploadedFile
         image = self.cleaned_data.get('image')
-        if image and hasattr(image, 'file'):
+        if isinstance(image, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image)
         return image
 
     def clean_image_detail(self):
+        from django.core.files.uploadedfile import UploadedFile
         image_detail = self.cleaned_data.get('image_detail')
-        if image_detail and hasattr(image_detail, 'file'):
+        if isinstance(image_detail, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image_detail)
         return image_detail
 
     def clean_image_extra(self):
+        from django.core.files.uploadedfile import UploadedFile
         image_extra = self.cleaned_data.get('image_extra')
-        if image_extra and hasattr(image_extra, 'file'):
+        if isinstance(image_extra, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image_extra)
         return image_extra
@@ -216,22 +219,25 @@ class EditProductForm(forms.ModelForm):
         fields = ['product_name', 'product_code', 'brand', 'category', 'unit', 'batch_no', 'variation', 'image', 'image_detail', 'image_extra']
 
     def clean_image(self):
+        from django.core.files.uploadedfile import UploadedFile
         image = self.cleaned_data.get('image')
-        if image and hasattr(image, 'file'):
+        if isinstance(image, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image)
         return image
 
     def clean_image_detail(self):
+        from django.core.files.uploadedfile import UploadedFile
         image_detail = self.cleaned_data.get('image_detail')
-        if image_detail and hasattr(image_detail, 'file'):
+        if isinstance(image_detail, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image_detail)
         return image_detail
 
     def clean_image_extra(self):
+        from django.core.files.uploadedfile import UploadedFile
         image_extra = self.cleaned_data.get('image_extra')
-        if image_extra and hasattr(image_extra, 'file'):
+        if isinstance(image_extra, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image_extra)
         return image_extra
@@ -462,22 +468,25 @@ class UploadProductForm(forms.Form):
     image_extra = forms.ImageField(required=False, widget=forms.FileInput(attrs={'accept': 'image/*'}))
 
     def clean_image(self):
+        from django.core.files.uploadedfile import UploadedFile
         image = self.cleaned_data.get('image')
-        if image and hasattr(image, 'file'):
+        if isinstance(image, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image)
         return image
 
     def clean_image_detail(self):
+        from django.core.files.uploadedfile import UploadedFile
         image_detail = self.cleaned_data.get('image_detail')
-        if image_detail and hasattr(image_detail, 'file'):
+        if isinstance(image_detail, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image_detail)
         return image_detail
 
     def clean_image_extra(self):
+        from django.core.files.uploadedfile import UploadedFile
         image_extra = self.cleaned_data.get('image_extra')
-        if image_extra and hasattr(image_extra, 'file'):
+        if isinstance(image_extra, UploadedFile):
             from ims.utils.image_optimizer import optimize_product_image
             return optimize_product_image(image_extra)
         return image_extra

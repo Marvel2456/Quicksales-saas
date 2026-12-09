@@ -165,7 +165,7 @@
                     <div style="font-size:12px; color:#666; margin-top:4px;">{{ branch.name }} Branch</div>
                 </td>
                 <td style="text-align: right; vertical-align: top;">
-                    <div class="invoice-title">INVOICE</div>
+                    <div class="invoice-title">{% if invoice.is_special %}SPECIAL / PRE-ORDER INVOICE{% else %}INVOICE{% endif %}</div>
                     <div class="invoice-meta">
                         <div><strong>Invoice #:</strong> {{ invoice.invoice_number }}</div>
                         <div><strong>Date:</strong> {{ invoice.date_created|date:"M d, Y" }}</div>
@@ -246,11 +246,14 @@
                 </td>
                 {% endif %}
                 <td>
-                    {{ item.inventory.product.product_name|default:"—" }}
+                    <strong>{{ item.display_name }}</strong>
                     {% if item.selected_variation %}
-                    <div style="font-size:10px; color:#666;">{{ item.selected_variation }}</div>
+                    <div style="font-size:11px; color:#444; margin-top:2px;">Variation: {{ item.selected_variation }}</div>
                     {% elif item.inventory and item.inventory.product.variation %}
-                    <div style="font-size:10px; color:#666;">{{ item.inventory.product.variation }}</div>
+                    <div style="font-size:10px; color:#666; margin-top:2px;">{{ item.inventory.product.variation }}</div>
+                    {% endif %}
+                    {% if item.custom_details %}
+                    <div style="font-size:10px; color:#555; margin-top:2px;">Details: {{ item.custom_details }}</div>
                     {% endif %}
                 </td>
                 <td>{{ item.quantity }}</td>
@@ -269,11 +272,11 @@
                 <td class="total-amount">{% if organization.currency_code == 'USD' %}${% else %}N{% endif %}{{ invoice.total_amount|floatformat:2 }}</td>
             </tr>
             <tr>
-                <td colspan="4" style="text-align:right; border-top: 1px solid #eee; color: #555;">Amount Paid</td>
+                <td colspan="{% if invoice.show_product_images %}5{% else %}4{% endif %}" style="text-align:right; border-top: 1px solid #eee; color: #555;">Amount Paid</td>
                 <td style="border-top: 1px solid #eee; color: #27a745;">{% if organization.currency_code == 'USD' %}${% else %}N{% endif %}{{ invoice.effective_amount_paid|floatformat:2 }}</td>
             </tr>
             <tr>
-                <td colspan="4" style="text-align:right; border-top: 1px solid #eee;">Balance Due</td>
+                <td colspan="{% if invoice.show_product_images %}5{% else %}4{% endif %}" style="text-align:right; border-top: 1px solid #eee;">Balance Due</td>
                 <td style="border-top: 1px solid #eee; color: {% if invoice.balance_due > 0 %}#dc3545{% else %}#27a745{% endif %};">{% if organization.currency_code == 'USD' %}${% else %}N{% endif %}{{ invoice.balance_due|floatformat:2 }}</td>
             </tr>
         </tfoot>

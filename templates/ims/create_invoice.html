@@ -3,12 +3,47 @@
 {% block title %}Create Invoice — {{ branch.name }}{% endblock title %}
 
 {% block content %}
+<style>
+    .inv-search-wrap { position: relative; }
+    .inv-search-dropdown {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 1050;
+        background: #fff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+        max-height: 240px;
+        overflow-y: auto;
+        margin-top: 4px;
+    }
+    .inv-search-item {
+        padding: 8px 12px;
+        cursor: pointer;
+        border-bottom: 1px solid #f1f5f9;
+        transition: background-color 0.12s ease;
+    }
+    .inv-search-item:last-child { border-bottom: none; }
+    .inv-search-item:hover { background-color: #f1f5f9; }
+    .inv-stock-alert {
+        font-size: 0.78rem;
+        margin-top: 4px;
+    }
+    .invoice-type-btn.active {
+        background-color: #0d6efd !important;
+        color: #fff !important;
+        border-color: #0d6efd !important;
+    }
+</style>
+
 <div class="app-content pt-3 p-md-3 p-lg-4">
     <div class="container-xl">
 
         <div class="row g-3 mb-4 align-items-center justify-content-between">
             <div class="col-auto">
-                <h1 class="app-page-title mb-0">New Invoice — {{ branch.name }}</h1>
+                <h1 class="app-page-title mb-0" id="invoicePageHeading">New Invoice — {{ branch.name }}</h1>
             </div>
             <div class="col-auto">
                 <a href="{% url 'invoices' branch.id %}" class="btn app-btn-secondary">
@@ -25,8 +60,27 @@
         {% endfor %}
         {% endif %}
 
-        <form method="POST" action="{% url 'create_invoice' branch.id %}">
+        <form method="POST" action="{% url 'create_invoice' branch.id %}" id="createInvoiceForm">
             {% csrf_token %}
+            <input type="hidden" name="invoice_type" id="invoiceTypeInput" value="{{ initial_invoice_type|default:'standard' }}">
+
+            <!-- Invoice Type Switcher -->
+            <div class="app-card shadow-sm p-3 mb-4">
+                <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+                    <div>
+                        <span class="fw-semibold d-block">Invoice Type</span>
+                        <small class="text-muted">Switch to Special / Pre-Order for custom or unlisted items you need to source for a client.</small>
+                    </div>
+                    <div class="btn-group" role="group" aria-label="Invoice Type">
+                        <button type="button" class="btn btn-outline-primary invoice-type-btn {% if initial_invoice_type != 'special' %}active{% endif %}" id="btnTypeStandard" data-type="standard">
+                            <i class="fas fa-boxes-stacked me-1"></i> Standard Invoice
+                        </button>
+                        <button type="button" class="btn btn-outline-primary invoice-type-btn {% if initial_invoice_type == 'special' %}active{% endif %}" id="btnTypeSpecial" data-type="special">
+                            <i class="fas fa-star me-1"></i> Special / Pre-Order
+                        </button>
+                    </div>
+                </div>
+            </div>
 
             <div class="row g-4">
                 <!-- Customer Info -->
@@ -55,9 +109,9 @@
                             <label class="form-label fw-medium">Payment Plan</label>
                             <select name="payment_plan" class="form-select">
                                 <option value="one_time" selected>Pay Once (Full Payment)</option>
-                                <option value="installment">Installment Payment</option>
+                                <option value="installment">Installment / Deposit Payment</option>
                             </select>
-                            <div class="form-text small">Choose "Installment Payment" if the customer will pay in parts until completed.</div>
+                            <div class="form-text small">Choose "Installment / Deposit Payment" if the client will pay a deposit now and balance later.</div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-medium">Payment Method</label>
@@ -71,9 +125,9 @@
                         <div class="mb-3">
                             <label class="form-label fw-medium">Notes <span class="text-muted">(optional)</span></label>
                             <textarea name="notes" class="form-control" rows="3"
-                                placeholder="Any additional information..."></textarea>
+                                placeholder="Delivery timeline, sourcing notes, or additional info..."></textarea>
                         </div>
-                        <div class="form-check form-switch">
+                        <div class="form-check form-switch" id="showProductImagesWrap">
                             <input class="form-check-input" type="checkbox" role="switch" id="showProductImages" name="show_product_images">
                             <label class="form-check-label fw-medium" for="showProductImages">Show product images on invoice &amp; PDF</label>
                         </div>
@@ -82,62 +136,72 @@
 
                 <!-- Line Items -->
                 <div class="col-12 col-lg-8">
-                    <div class="app-card shadow-sm p-4">
+                    <!-- STANDARD ITEMS CARD -->
+                    <div class="app-card shadow-sm p-4" id="standardItemsCard">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h5 class="app-card-title mb-0">Invoice Items</h5>
-                            <button type="button" class="btn btn-sm app-btn-secondary" id="addItemBtn">+ Add
-                                Item</button>
+                            <div>
+                                <h5 class="app-card-title mb-0">Invoice Items</h5>
+                                <small class="text-muted">Type to search products by name, code, or variation.</small>
+                            </div>
+                            <button type="button" class="btn btn-sm app-btn-secondary" id="addItemBtn">+ Add Item</button>
                         </div>
 
-                        <div class="table-responsive">
-                            <table class="table" id="itemsTable">
+                        <div class="table-responsive" style="overflow: visible;">
+                            <table class="table align-top" id="itemsTable">
                                 <thead>
                                     <tr>
-                                        <th style="min-width:180px;">Product</th>
-                                        <th style="min-width:90px;">Qty</th>
+                                        <th style="min-width:240px;">Product &amp; Variation</th>
+                                        <th style="min-width:85px;">Qty</th>
                                         <th style="min-width:110px;">Unit Price ({{ currency_symbol }})</th>
                                         <th style="min-width:110px;">Subtotal ({{ currency_symbol }})</th>
                                         <th></th>
                                     </tr>
                                 </thead>
-                                <tbody id="itemsBody">
-                                    <tr class="item-row">
-                                        <td>
-                                            <select name="inventory_id[]" class="form-select product-select" required>
-                                                <option value="">-- Select product --</option>
-                                                {% for inv in inventory %}
-                                                <option value="{{ inv.id }}" data-price="{{ inv.sale_price }}">
-                                                    {{ inv.product.product_name }}{% if inv.product.variation %} [{{ inv.product.variation }}]{% endif %} (Stock: {{ inv.quantity }})
-                                                </option>
-                                                {% endfor %}
-                                            </select>
-                                            <select name="selected_variation[]" class="form-select form-select-sm variation-select mt-1 d-none">
-                                                <option value="">-- Select option --</option>
-                                            </select>
-                                        </td>
-                                        <td><input type="number" name="quantity[]" class="form-control qty-input"
-                                                min="1" value="1" required></td>
-                                        <td><input type="text" class="form-control unit-price-display" readonly
-                                                placeholder="0.00"></td>
-                                        <td><input type="text" class="form-control row-total" readonly
-                                                placeholder="0.00"></td>
-                                        <td><button type="button"
-                                                class="btn btn-sm btn-outline-danger remove-row-btn">✕</button></td>
-                                    </tr>
-                                </tbody>
+                                <tbody id="itemsBody"></tbody>
                             </table>
                         </div>
+                    </div>
 
-                        <div class="d-flex justify-content-end mt-3">
-                            <div class="text-end">
-                                <h5>Grand Total: <strong class="text-success" id="grandTotal">{{ currency_symbol }}0.00</strong></h5>
-                            </div>
+                    <!-- SPECIAL / PRE-ORDER ITEMS CARD -->
+                    <div class="app-card shadow-sm p-4 d-none" id="specialItemsCard">
+                        <div class="alert alert-info py-2 px-3 small mb-3">
+                            <i class="fas fa-info-circle me-1"></i>
+                            <strong>Special / Pre-Order Invoice:</strong> Document custom or unlisted items your client wants to pre-order. No existing inventory is required and stock will not be deducted.
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="app-card-title mb-0">Pre-Order / Custom Products</h5>
+                            <button type="button" class="btn btn-sm app-btn-secondary" id="addSpecialItemBtn">+ Add Custom Item</button>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table align-top" id="specialItemsTable">
+                                <thead>
+                                    <tr>
+                                        <th style="min-width:230px;">Product Details</th>
+                                        <th style="min-width:80px;">Qty</th>
+                                        <th style="min-width:120px;">Unit Price ({{ currency_symbol }})</th>
+                                        <th style="min-width:110px;">Subtotal ({{ currency_symbol }})</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="specialItemsBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="app-card shadow-sm p-3 mt-3 d-flex justify-content-between align-items-center">
+                        <div id="formStockErrorBanner" class="text-danger small fw-semibold d-none">
+                            <i class="fas fa-exclamation-triangle me-1"></i>
+                            <span id="formStockErrorText"></span>
+                        </div>
+                        <div class="ms-auto text-end">
+                            <h5 class="mb-0">Grand Total: <strong class="text-success" id="grandTotal">{{ currency_symbol }}0.00</strong></h5>
                         </div>
                     </div>
 
                     <div class="d-flex justify-content-end mt-3 gap-2">
                         <a href="{% url 'invoices' branch.id %}" class="btn btn-outline-secondary">Cancel</a>
-                        <button type="submit" class="btn app-btn-primary">Create Invoice</button>
+                        <button type="submit" class="btn app-btn-primary" id="submitInvoiceBtn">Create Invoice</button>
                     </div>
                 </div>
             </div>
@@ -146,24 +210,123 @@
 </div>
 
 <script>
+(function() {
     const CURRENCY_SYMBOL = "{{ currency_symbol }}";
     const LOCALE = {% if is_nigeria %}'en-NG'{% else %}'en-US'{% endif %};
+    const INVENTORY_LIST = {{ inventory_json|default:"[]"|safe }};
+    const INVENTORY_MAP = {};
+    INVENTORY_LIST.forEach(function(item) { INVENTORY_MAP[item.id] = item; });
     const VARIATION_OPTIONS = {{ variation_options_json|default:"{}"|safe }};
 
-    // Template for a new row
-    const inventoryOptions = `
-        <option value="">-- Select product --</option>
-        {% for inv in inventory %}
-        <option value="{{ inv.id }}" data-price="{{ inv.sale_price }}">{{ inv.product.product_name }}{% if inv.product.variation %} [{{ inv.product.variation }}]{% endif %} (Stock: {{ inv.quantity }})</option>
-        {% endfor %}
-    `;
+    const invoiceTypeInput = document.getElementById('invoiceTypeInput');
+    const standardCard = document.getElementById('standardItemsCard');
+    const specialCard = document.getElementById('specialItemsCard');
+    const showImgWrap = document.getElementById('showProductImagesWrap');
+    const pageHeading = document.getElementById('invoicePageHeading');
+    const submitBtn = document.getElementById('submitInvoiceBtn');
+    const itemsBody = document.getElementById('itemsBody');
+    const specialItemsBody = document.getElementById('specialItemsBody');
 
-    function populateVariationOptions(row) {
-        const select = row.querySelector('.product-select');
+    function escapeHtml(str) {
+        return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setInvoiceMode(mode) {
+        const isSpecial = mode === 'special';
+        invoiceTypeInput.value = isSpecial ? 'special' : 'standard';
+        document.getElementById('btnTypeStandard').classList.toggle('active', !isSpecial);
+        document.getElementById('btnTypeSpecial').classList.toggle('active', isSpecial);
+        standardCard.classList.toggle('d-none', isSpecial);
+        specialCard.classList.toggle('d-none', !isSpecial);
+        if (showImgWrap) showImgWrap.classList.toggle('d-none', isSpecial);
+        pageHeading.textContent = (isSpecial ? 'New Special / Pre-Order Invoice — ' : 'New Invoice — ') + "{{ branch.name|escapejs }}";
+        submitBtn.textContent = isSpecial ? 'Create Special / Pre-Order Invoice' : 'Create Invoice';
+
+        // Toggle required attributes so hidden mode inputs never block form submission
+        itemsBody.querySelectorAll('input, select').forEach(function(el) {
+            el.disabled = isSpecial;
+        });
+        specialItemsBody.querySelectorAll('input, textarea').forEach(function(el) {
+            el.disabled = !isSpecial;
+        });
+
+        recalcGrandTotal();
+        validateAllStock();
+    }
+
+    document.getElementById('btnTypeStandard').addEventListener('click', function() { setInvoiceMode('standard'); });
+    document.getElementById('btnTypeSpecial').addEventListener('click', function() { setInvoiceMode('special'); });
+
+    // ── STANDARD ITEM ROW (Searchable Picker + Variation Stock Notification) ──
+    function createStandardRow() {
+        const tr = document.createElement('tr');
+        tr.className = 'item-row standard-row';
+        tr.innerHTML = `
+            <td>
+                <div class="inv-search-wrap">
+                    <input type="text" class="form-control product-search-input" placeholder="Search product name, code, or variation..." autocomplete="off">
+                    <input type="hidden" name="inventory_id[]" class="inventory-id-input" required>
+                    <div class="inv-search-dropdown d-none"></div>
+                </div>
+                <select name="selected_variation[]" class="form-select form-select-sm variation-select mt-2 d-none">
+                    <option value="">-- Select variation --</option>
+                </select>
+                <div class="inv-stock-alert text-danger fw-semibold d-none"></div>
+            </td>
+            <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
+            <td><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
+            <td><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
+            <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove">&times;</button></td>
+        `;
+        attachStandardRowListeners(tr);
+        return tr;
+    }
+
+    function renderSearchDropdown(row, query) {
+        const dropdown = row.querySelector('.inv-search-dropdown');
+        const q = (query || '').trim().toLowerCase();
+        const matches = INVENTORY_LIST.filter(function(item) {
+            if (!q) return true;
+            return (
+                item.name.toLowerCase().includes(q) ||
+                item.code.toLowerCase().includes(q) ||
+                item.variation.toLowerCase().includes(q)
+            );
+        }).slice(0, 30);
+
+        if (matches.length === 0) {
+            dropdown.innerHTML = '<div class="p-3 small text-muted text-center">No matching products in stock. Need an unlisted item? Switch to <strong>Special / Pre-Order</strong>.</div>';
+        } else {
+            dropdown.innerHTML = matches.map(function(item) {
+                const varBadge = item.variation ? ' <span class="badge bg-light text-dark border">' + escapeHtml(item.variation) + '</span>' : '';
+                const codeText = item.code ? '<span class="text-muted small ms-1">#' + escapeHtml(item.code) + '</span>' : '';
+                return '<div class="inv-search-item" data-inv-id="' + escapeHtml(item.id) + '">' +
+                    '<div class="d-flex justify-content-between align-items-center">' +
+                        '<div class="fw-semibold small">' + escapeHtml(item.name) + codeText + varBadge + '</div>' +
+                        '<span class="badge bg-success-subtle text-success border ms-2">Stock: ' + item.qty + '</span>' +
+                    '</div>' +
+                    '<div class="small text-muted">' + CURRENCY_SYMBOL + item.price.toLocaleString(LOCALE, { minimumFractionDigits: 2 }) + '</div>' +
+                '</div>';
+            }).join('');
+        }
+        dropdown.classList.remove('d-none');
+    }
+
+    function selectInventoryForRow(row, invId) {
+        const item = INVENTORY_MAP[invId];
+        if (!item) return;
+        row.querySelector('.inventory-id-input').value = item.id;
+        row.querySelector('.product-search-input').value = item.name + (item.code ? ' (#' + item.code + ')' : '');
+        row.querySelector('.inv-search-dropdown').classList.add('d-none');
+        populateVariationsForRow(row, item.id);
+        recalcStandardRow(row);
+        validateAllStock();
+    }
+
+    function populateVariationsForRow(row, invId) {
         const varSelect = row.querySelector('.variation-select');
-        if (!select || !varSelect) return;
-        const opts = VARIATION_OPTIONS[select.value] || [];
-        varSelect.innerHTML = '<option value="">-- Select option --</option>';
+        const opts = VARIATION_OPTIONS[invId] || [];
+        varSelect.innerHTML = '<option value="">-- Select variation --</option>';
         if (opts.length > 0) {
             opts.forEach(function(optItem) {
                 const name = typeof optItem === 'string' ? optItem : optItem.name;
@@ -171,8 +334,8 @@
                 const opt = document.createElement('option');
                 opt.value = name;
                 if (qty !== null && qty !== undefined) {
-                    opt.textContent = qty > 0 ? (name + ' (Stock: ' + qty + ')') : (name + ' (Out of stock)');
-                    if (qty <= 0) opt.disabled = true;
+                    opt.dataset.stock = qty;
+                    opt.textContent = qty > 0 ? (name + ' (Stock: ' + qty + ')') : (name + ' — Out of stock (0)');
                 } else {
                     opt.textContent = name;
                 }
@@ -186,68 +349,212 @@
         }
     }
 
-    function recalcRow(row) {
-        const select = row.querySelector('.product-select');
+    function validateRowStock(row) {
+        const invId = row.querySelector('.inventory-id-input').value;
+        const varSelect = row.querySelector('.variation-select');
         const qtyInput = row.querySelector('.qty-input');
-        const unitPriceDisplay = row.querySelector('.unit-price-display');
-        const rowTotal = row.querySelector('.row-total');
+        const alertEl = row.querySelector('.inv-stock-alert');
+        const item = INVENTORY_MAP[invId];
 
-        const selectedOption = select.options[select.selectedIndex];
-        const price = parseFloat(selectedOption?.dataset?.price || 0);
-        const qty = parseInt(qtyInput.value || 0);
+        alertEl.classList.add('d-none');
+        alertEl.textContent = '';
+        qtyInput.classList.remove('is-invalid');
+        varSelect.classList.remove('is-invalid');
 
-        unitPriceDisplay.value = price.toLocaleString(LOCALE, { minimumFractionDigits: 2 });
-        rowTotal.value = (price * qty).toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+        if (!item) return null;
 
-        recalcTotal();
+        const qty = parseInt(qtyInput.value || '0', 10);
+        if (item.has_var_qty) {
+            const selOpt = varSelect.options[varSelect.selectedIndex];
+            if (selOpt && selOpt.value) {
+                const varStock = parseInt(selOpt.dataset.stock || '0', 10);
+                if (varStock <= 0) {
+                    const msg = 'Variation "' + selOpt.value + '" is out of stock (0 available). Choose another variation or create a Special / Pre-Order Invoice.';
+                    alertEl.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i>' + escapeHtml(msg);
+                    alertEl.classList.remove('d-none');
+                    varSelect.classList.add('is-invalid');
+                    return msg;
+                }
+                if (qty > varStock) {
+                    const msg = 'Only ' + varStock + ' available in stock for "' + selOpt.value + '".';
+                    alertEl.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i>' + escapeHtml(msg);
+                    alertEl.classList.remove('d-none');
+                    qtyInput.classList.add('is-invalid');
+                    return msg;
+                }
+            }
+        } else if (qty > item.qty) {
+            const msg = 'Only ' + item.qty + ' available in stock for ' + item.name + '.';
+            alertEl.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i>' + escapeHtml(msg);
+            alertEl.classList.remove('d-none');
+            qtyInput.classList.add('is-invalid');
+            return msg;
+        }
+        return null;
     }
 
-    function recalcTotal() {
-        let total = 0;
-        document.querySelectorAll('.item-row').forEach(row => {
-            const select = row.querySelector('.product-select');
-            const qtyInput = row.querySelector('.qty-input');
-            const price = parseFloat(select.options[select.selectedIndex]?.dataset?.price || 0);
-            const qty = parseInt(qtyInput.value || 0);
-            total += price * qty;
+    function validateAllStock() {
+        const banner = document.getElementById('formStockErrorBanner');
+        const bannerText = document.getElementById('formStockErrorText');
+        if (invoiceTypeInput.value === 'special') {
+            banner.classList.add('d-none');
+            submitBtn.disabled = false;
+            return true;
+        }
+        let firstError = null;
+        itemsBody.querySelectorAll('.standard-row').forEach(function(row) {
+            const err = validateRowStock(row);
+            if (err && !firstError) firstError = err;
         });
-        document.getElementById('grandTotal').textContent = CURRENCY_SYMBOL + total.toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+        if (firstError) {
+            bannerText.textContent = firstError;
+            banner.classList.remove('d-none');
+            submitBtn.disabled = true;
+            return false;
+        }
+        banner.classList.add('d-none');
+        submitBtn.disabled = false;
+        return true;
     }
 
-    function attachRowListeners(row) {
-        row.querySelector('.product-select').addEventListener('change', () => {
-            populateVariationOptions(row);
-            recalcRow(row);
+    function recalcStandardRow(row) {
+        const invId = row.querySelector('.inventory-id-input').value;
+        const item = INVENTORY_MAP[invId];
+        const price = item ? item.price : 0;
+        const qty = parseInt(row.querySelector('.qty-input').value || '0', 10) || 0;
+        row.querySelector('.unit-price-display').value = price.toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+        row.querySelector('.row-total').value = (price * qty).toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+        recalcGrandTotal();
+    }
+
+    function attachStandardRowListeners(row) {
+        const searchInput = row.querySelector('.product-search-input');
+        const dropdown = row.querySelector('.inv-search-dropdown');
+        const varSelect = row.querySelector('.variation-select');
+        const qtyInput = row.querySelector('.qty-input');
+
+        searchInput.addEventListener('focus', function() {
+            renderSearchDropdown(row, searchInput.value);
         });
-        row.querySelector('.qty-input').addEventListener('input', () => recalcRow(row));
-        row.querySelector('.remove-row-btn').addEventListener('click', () => {
-            if (document.querySelectorAll('.item-row').length > 1) {
+        searchInput.addEventListener('input', function() {
+            row.querySelector('.inventory-id-input').value = '';
+            renderSearchDropdown(row, searchInput.value);
+            recalcStandardRow(row);
+            validateAllStock();
+        });
+        dropdown.addEventListener('mousedown', function(e) {
+            const itemEl = e.target.closest('.inv-search-item');
+            if (itemEl) {
+                e.preventDefault();
+                selectInventoryForRow(row, itemEl.dataset.invId);
+            }
+        });
+        searchInput.addEventListener('blur', function() {
+            setTimeout(function() { dropdown.classList.add('d-none'); }, 150);
+        });
+        varSelect.addEventListener('change', function() {
+            validateAllStock();
+        });
+        qtyInput.addEventListener('input', function() {
+            recalcStandardRow(row);
+            validateAllStock();
+        });
+        row.querySelector('.remove-row-btn').addEventListener('click', function() {
+            if (itemsBody.querySelectorAll('.standard-row').length > 1) {
                 row.remove();
-                recalcTotal();
+                recalcGrandTotal();
+                validateAllStock();
             }
         });
     }
 
-    // Attach listeners to initial row
-    attachRowListeners(document.querySelector('.item-row'));
-
-    document.getElementById('addItemBtn').addEventListener('click', () => {
-        const tbody = document.getElementById('itemsBody');
-        const newRow = document.createElement('tr');
-        newRow.className = 'item-row';
-        newRow.innerHTML = `
+    // ── SPECIAL / PRE-ORDER ITEM ROW ──
+    function createSpecialRow() {
+        const tr = document.createElement('tr');
+        tr.className = 'item-row special-row';
+        tr.innerHTML = `
             <td>
-                <select name="inventory_id[]" class="form-select product-select" required>${inventoryOptions}</select>
-                <select name="selected_variation[]" class="form-select form-select-sm variation-select mt-1 d-none"><option value="">-- Select option --</option></select>
+                <input type="text" name="custom_product_name[]" class="form-control mb-1" placeholder="Product name (e.g. Custom Sofa, Nike Dunk Low)" required>
+                <input type="text" name="custom_variation[]" class="form-control form-control-sm mb-1" placeholder="Variation / Size / Color (optional)">
+                <textarea name="custom_details[]" rows="2" class="form-control form-control-sm" placeholder="Specs, brand, or sourcing details (optional)"></textarea>
             </td>
-            <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
-            <td><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
-            <td><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
-            <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">✕</button></td>
+            <td><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="1" required></td>
+            <td><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" placeholder="0.00" required></td>
+            <td><input type="text" class="form-control special-row-total" readonly placeholder="0.00"></td>
+            <td><button type="button" class="btn btn-sm btn-outline-danger remove-special-btn" title="Remove">&times;</button></td>
         `;
-        tbody.appendChild(newRow);
-        attachRowListeners(newRow);
+        tr.querySelector('.special-qty-input').addEventListener('input', function() { recalcSpecialRow(tr); });
+        tr.querySelector('.special-price-input').addEventListener('input', function() { recalcSpecialRow(tr); });
+        tr.querySelector('.remove-special-btn').addEventListener('click', function() {
+            if (specialItemsBody.querySelectorAll('.special-row').length > 1) {
+                tr.remove();
+                recalcGrandTotal();
+            }
+        });
+        return tr;
+    }
+
+    function recalcSpecialRow(row) {
+        const qty = parseInt(row.querySelector('.special-qty-input').value || '0', 10) || 0;
+        const price = parseFloat(row.querySelector('.special-price-input').value || '0') || 0;
+        row.querySelector('.special-row-total').value = (qty * price).toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+        recalcGrandTotal();
+    }
+
+    function recalcGrandTotal() {
+        let total = 0;
+        if (invoiceTypeInput.value === 'special') {
+            specialItemsBody.querySelectorAll('.special-row').forEach(function(row) {
+                const qty = parseInt(row.querySelector('.special-qty-input').value || '0', 10) || 0;
+                const price = parseFloat(row.querySelector('.special-price-input').value || '0') || 0;
+                total += qty * price;
+            });
+        } else {
+            itemsBody.querySelectorAll('.standard-row').forEach(function(row) {
+                const invId = row.querySelector('.inventory-id-input').value;
+                const item = INVENTORY_MAP[invId];
+                const price = item ? item.price : 0;
+                const qty = parseInt(row.querySelector('.qty-input').value || '0', 10) || 0;
+                total += price * qty;
+            });
+        }
+        document.getElementById('grandTotal').textContent = CURRENCY_SYMBOL + total.toLocaleString(LOCALE, { minimumFractionDigits: 2 });
+    }
+
+    document.getElementById('addItemBtn').addEventListener('click', function() {
+        itemsBody.appendChild(createStandardRow());
     });
+    document.getElementById('addSpecialItemBtn').addEventListener('click', function() {
+        specialItemsBody.appendChild(createSpecialRow());
+    });
+
+    document.getElementById('createInvoiceForm').addEventListener('submit', function(e) {
+        if (invoiceTypeInput.value === 'standard') {
+            let missingProduct = false;
+            itemsBody.querySelectorAll('.standard-row').forEach(function(row) {
+                if (!row.querySelector('.inventory-id-input').value) {
+                    missingProduct = true;
+                    row.querySelector('.product-search-input').classList.add('is-invalid');
+                } else {
+                    row.querySelector('.product-search-input').classList.remove('is-invalid');
+                }
+            });
+            if (missingProduct) {
+                e.preventDefault();
+                alert('Please select a product from the search dropdown for every item row (or switch to Special / Pre-Order Invoice for unlisted items).');
+                return;
+            }
+            if (!validateAllStock()) {
+                e.preventDefault();
+            }
+        }
+    });
+
+    // Initialize 1 row in each mode and activate initial mode
+    itemsBody.appendChild(createStandardRow());
+    specialItemsBody.appendChild(createSpecialRow());
+    setInvoiceMode(invoiceTypeInput.value || 'standard');
+})();
 </script>
 
 {% endblock content %}

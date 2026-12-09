@@ -50,13 +50,13 @@
             </div>
             <div class="col-6">
               <label for="unit{{ product.pk }}" class="form-label small fw-bold">Unit</label>
-              <input type="text" class="form-control" id="unit{{ product.pk }}" name="unit" value="{{ product.unit }}">
+              <input type="text" class="form-control" id="unit{{ product.pk }}" name="unit" value="{{ product.unit|default:'' }}">
             </div>
           </div>
 
           <div class="mb-3">
             <label for="batchNo{{ product.pk }}" class="form-label small fw-bold">Batch No</label>
-            <input type="text" class="form-control" id="batchNo{{ product.pk }}" name="batch_no" value="{{ product.batch_no }}">
+            <input type="text" class="form-control" id="batchNo{{ product.pk }}" name="batch_no" value="{{ product.batch_no|default:'' }}">
           </div>
 
           <div class="mb-3">
