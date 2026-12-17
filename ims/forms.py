@@ -102,15 +102,14 @@ class ProductForm(ModelForm):
         self.fields['batch_no'].widget.attrs['class'] = 'input'
         self.fields['variation'].required = False
         self.fields['variation'].widget.attrs['class'] = 'form-control'
-        self.fields['image'].required = False
-        self.fields['image'].widget.attrs['class'] = 'form-control'
-        self.fields['image'].widget.attrs['accept'] = 'image/*'
-        self.fields['image_detail'].required = False
-        self.fields['image_detail'].widget.attrs['class'] = 'form-control'
-        self.fields['image_detail'].widget.attrs['accept'] = 'image/*'
-        self.fields['image_extra'].required = False
-        self.fields['image_extra'].widget.attrs['class'] = 'form-control'
-        self.fields['image_extra'].widget.attrs['accept'] = 'image/*'
+        for img_field_name in ('image', 'image_detail', 'image_extra'):
+            self.fields[img_field_name].required = False
+            self.fields[img_field_name].widget.attrs['class'] = 'form-control'
+            self.fields[img_field_name].widget.attrs['accept'] = 'image/*,.heic,.heif,.avif,.jfif,.webp'
+            self.fields[img_field_name].error_messages['invalid_image'] = (
+                'Please upload a valid image (JPG, PNG, WebP, HEIC/HEIF, or AVIF). '
+                'If the file failed to upload on a slow connection, please try again.'
+            )
 
         if self.branch:
             self.fields['category'].queryset = Category.objects.filter(
@@ -190,15 +189,14 @@ class EditProductForm(forms.ModelForm):
         self.fields['product_code'].required = False
         self.fields['variation'].required = False
         self.fields['variation'].widget.attrs['class'] = 'form-control'
-        self.fields['image'].required = False
-        self.fields['image'].widget.attrs['class'] = 'form-control'
-        self.fields['image'].widget.attrs['accept'] = 'image/*'
-        self.fields['image_detail'].required = False
-        self.fields['image_detail'].widget.attrs['class'] = 'form-control'
-        self.fields['image_detail'].widget.attrs['accept'] = 'image/*'
-        self.fields['image_extra'].required = False
-        self.fields['image_extra'].widget.attrs['class'] = 'form-control'
-        self.fields['image_extra'].widget.attrs['accept'] = 'image/*'
+        for img_field_name in ('image', 'image_detail', 'image_extra'):
+            self.fields[img_field_name].required = False
+            self.fields[img_field_name].widget.attrs['class'] = 'form-control'
+            self.fields[img_field_name].widget.attrs['accept'] = 'image/*,.heic,.heif,.avif,.jfif,.webp'
+            self.fields[img_field_name].error_messages['invalid_image'] = (
+                'Please upload a valid image (JPG, PNG, WebP, HEIC/HEIF, or AVIF). '
+                'If the file failed to upload on a slow connection, please try again.'
+            )
 
         if organization:
             # Ensure the product’s current category is always available in queryset

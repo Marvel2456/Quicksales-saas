@@ -72,7 +72,7 @@
               <span class="badge bg-info text-white" style="font-size: 0.72rem;">Online Store Only</span>
             </div>
             <p class="text-muted small mb-3" style="font-size: 0.78rem;">
-              Upload up to 3 photos (main thumbnail + 2 detail/angle shots). Converted to optimized WebP.
+              Upload up to 3 photos (JPG, PNG, WebP, HEIC/HEIF, or AVIF). Automatically compressed to optimized WebP.
             </p>
 
             <!-- 1. Primary Photo -->
@@ -84,7 +84,7 @@
                   <span class="text-muted small">Current primary photo</span>
                 </div>
               {% endif %}
-              <input type="file" class="form-control form-control-sm" id="productImage{{ product.pk }}" name="image" accept="image/*" onchange="previewEditProductImage(this, 'editPrimaryPreviewContainer{{ product.pk }}', 'editPrimaryPreview{{ product.pk }}')">
+              <input type="file" class="form-control form-control-sm" id="productImage{{ product.pk }}" name="image" accept="image/*,.heic,.heif,.avif,.jfif,.webp" onchange="previewEditProductImage(this, 'editPrimaryPreviewContainer{{ product.pk }}', 'editPrimaryPreview{{ product.pk }}')">
               <div id="editPrimaryPreviewContainer{{ product.pk }}" class="mt-2 d-none">
                 <img id="editPrimaryPreview{{ product.pk }}" src="" alt="New Primary Preview" class="img-thumbnail rounded-3" style="max-height: 90px; object-fit: contain;">
               </div>
@@ -99,7 +99,7 @@
                   <span class="text-muted small">Current detail photo 2</span>
                 </div>
               {% endif %}
-              <input type="file" class="form-control form-control-sm" id="productImageDetail{{ product.pk }}" name="image_detail" accept="image/*" onchange="previewEditProductImage(this, 'editDetailPreviewContainer{{ product.pk }}', 'editDetailPreview{{ product.pk }}')">
+              <input type="file" class="form-control form-control-sm" id="productImageDetail{{ product.pk }}" name="image_detail" accept="image/*,.heic,.heif,.avif,.jfif,.webp" onchange="previewEditProductImage(this, 'editDetailPreviewContainer{{ product.pk }}', 'editDetailPreview{{ product.pk }}')">
               <div id="editDetailPreviewContainer{{ product.pk }}" class="mt-2 d-none">
                 <img id="editDetailPreview{{ product.pk }}" src="" alt="New Detail Preview" class="img-thumbnail rounded-3" style="max-height: 90px; object-fit: contain;">
               </div>
@@ -114,7 +114,7 @@
                   <span class="text-muted small">Current detail photo 3</span>
                 </div>
               {% endif %}
-              <input type="file" class="form-control form-control-sm" id="productImageExtra{{ product.pk }}" name="image_extra" accept="image/*" onchange="previewEditProductImage(this, 'editExtraPreviewContainer{{ product.pk }}', 'editExtraPreview{{ product.pk }}')">
+              <input type="file" class="form-control form-control-sm" id="productImageExtra{{ product.pk }}" name="image_extra" accept="image/*,.heic,.heif,.avif,.jfif,.webp" onchange="previewEditProductImage(this, 'editExtraPreviewContainer{{ product.pk }}', 'editExtraPreview{{ product.pk }}')">
               <div id="editExtraPreviewContainer{{ product.pk }}" class="mt-2 d-none">
                 <img id="editExtraPreview{{ product.pk }}" src="" alt="New Extra Preview" class="img-thumbnail rounded-3" style="max-height: 90px; object-fit: contain;">
               </div>

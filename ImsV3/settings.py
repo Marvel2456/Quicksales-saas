@@ -345,6 +345,10 @@ WHITENOISE_MANIFEST_STRICT = False
 MEDIA_ROOT = BASE_DIR / 'media'
 MEDIA_URL = '/media/'
 
+# Allow uploading multiple high-resolution phone photos (default Django limit is 2.5 MB)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024  # 20 MB
+FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024  # 20 MB
+
 # Cloudinary Media Storage Settings
 import urllib.parse
 import cloudinary
