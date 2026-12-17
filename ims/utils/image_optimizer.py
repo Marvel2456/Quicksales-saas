@@ -1,9 +1,33 @@
 import os
 import io
 import uuid
-from PIL import Image, ImageOps
+from PIL import Image, ImageFile, ImageOps
 from django.core.files.base import ContentFile
 from django.core.exceptions import ValidationError
+
+_PILLOW_CONFIGURED = False
+
+
+def configure_pillow():
+    """Register HEIC/HEIF/AVIF decoders and configure Pillow for modern mobile phone photos."""
+    global _PILLOW_CONFIGURED
+    if _PILLOW_CONFIGURED:
+        return
+    # Allow minor truncated trailing bytes common in mobile/WhatsApp JPEGs
+    ImageFile.LOAD_TRUNCATED_IMAGES = True
+    # Support 108MP–200MP smartphone photos while still guarding against decompression bombs
+    Image.MAX_IMAGE_PIXELS = 250_000_000
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+        if hasattr(pillow_heif, 'register_avif_opener'):
+            pillow_heif.register_avif_opener()
+    except ImportError:
+        pass
+    _PILLOW_CONFIGURED = True
+
+
+configure_pillow()
 
 
 def optimize_image(image_file, max_dimension=1600, quality=82, prefix='img'):
@@ -14,6 +38,8 @@ def optimize_image(image_file, max_dimension=1600, quality=82, prefix='img'):
     if not image_file:
         return None
 
+    configure_pillow()
+
     try:
         # Seek to beginning in case file pointer has moved
         if hasattr(image_file, 'seek'):
@@ -22,8 +48,11 @@ def optimize_image(image_file, max_dimension=1600, quality=82, prefix='img'):
         # Open image with Pillow
         img = Image.open(image_file)
 
-        # 1. Correct EXIF orientation (e.g. mobile photos)
-        img = ImageOps.exif_transpose(img) or img
+        # 1. Correct EXIF orientation (e.g. mobile photos); ignore malformed EXIF tags
+        try:
+            img = ImageOps.exif_transpose(img) or img
+        except Exception:
+            pass
 
         # 2. Handle transparency / color mode
         has_alpha = img.mode in ('RGBA', 'LA') or (img.mode == 'P' and 'transparency' in img.info)

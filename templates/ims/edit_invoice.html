@@ -26,6 +26,45 @@
     }
     .inv-search-item:last-child { border-bottom: none; }
     .inv-search-item:hover { background-color: #f1f5f9; }
+    .inv-items-wrap { overflow: visible; }
+    @media (max-width: 767.98px) {
+        .inv-items-table,
+        .inv-items-table tbody {
+            display: block;
+            width: 100%;
+        }
+        .inv-items-table thead { display: none; }
+        .inv-items-table tr.item-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px 12px;
+            padding: 14px;
+            margin-bottom: 12px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            position: relative;
+        }
+        .inv-items-table tr.item-row td {
+            display: block;
+            padding: 0;
+            border: none;
+            min-width: 0;
+        }
+        .inv-items-table tr.item-row td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+        .inv-items-table tr.item-row td.inv-col-product { grid-column: 1 / -1; padding-right: 34px; }
+        .inv-items-table tr.item-row td.inv-col-subtotal { grid-column: 1 / -1; }
+        .inv-items-table tr.item-row td.inv-col-remove { position: absolute; top: 10px; right: 10px; width: auto; }
+        .inv-items-table tr.item-row td.inv-col-remove::before { display: none; }
+    }
 </style>
 
 <div class="app-content pt-3 p-md-3 p-lg-4">
@@ -118,14 +157,14 @@
                 <!-- Line Items -->
                 <div class="col-12 col-lg-8">
                     <div class="app-card shadow-sm p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
                             <h5 class="app-card-title mb-0">{% if invoice.is_special %}Pre-Order / Custom Items{% else %}Invoice Items{% endif %}</h5>
-                            <button type="button" class="btn btn-sm app-btn-secondary" id="addItemBtn">+ Add Item</button>
+                            <button type="button" class="btn btn-sm app-btn-secondary text-nowrap flex-shrink-0" id="addItemBtn">+ Add Item</button>
                         </div>
 
                         {% if invoice.is_special %}
-                        <div class="table-responsive">
-                            <table class="table align-top" id="itemsTable">
+                        <div class="inv-items-wrap">
+                            <table class="table align-top inv-items-table mb-0" id="itemsTable">
                                 <thead>
                                     <tr>
                                         <th style="min-width:230px;">Product Details</th>
@@ -138,23 +177,23 @@
                                 <tbody id="itemsBody">
                                     {% for item in existing_items %}
                                     <tr class="item-row special-row">
-                                        <td>
+                                        <td class="inv-col-product" data-label="Product Details">
                                             <input type="text" name="custom_product_name[]" class="form-control mb-1" value="{{ item.custom_product_name }}" placeholder="Product name" required>
                                             <input type="text" name="custom_variation[]" class="form-control form-control-sm mb-1" value="{{ item.selected_variation }}" placeholder="Variation / Size / Color (optional)">
                                             <textarea name="custom_details[]" rows="2" class="form-control form-control-sm" placeholder="Specs or sourcing details (optional)">{{ item.custom_details }}</textarea>
                                         </td>
-                                        <td><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="{{ item.quantity }}" required></td>
-                                        <td><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" value="{{ item.unit_price }}" required></td>
-                                        <td><input type="text" class="form-control special-row-total" readonly value="{{ item.total|floatformat:2 }}"></td>
-                                        <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+                                        <td data-label="Qty"><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="{{ item.quantity }}" required></td>
+                                        <td data-label="Unit Price ({{ currency_symbol }})"><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" value="{{ item.unit_price }}" required></td>
+                                        <td class="inv-col-subtotal" data-label="Subtotal ({{ currency_symbol }})"><input type="text" class="form-control special-row-total" readonly value="{{ item.total|floatformat:2 }}"></td>
+                                        <td class="inv-col-remove"><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
                             </table>
                         </div>
                         {% else %}
-                        <div class="table-responsive" style="overflow: visible;">
-                            <table class="table align-top" id="itemsTable">
+                        <div class="inv-items-wrap">
+                            <table class="table align-top inv-items-table mb-0" id="itemsTable">
                                 <thead>
                                     <tr>
                                         <th style="min-width:240px;">Product &amp; Variation</th>
@@ -169,7 +208,7 @@
                                     <tr class="item-row standard-row"
                                         data-init-inv-id="{{ item.inventory.id|default:'' }}"
                                         data-init-var="{{ item.selected_variation|default:'' }}">
-                                        <td>
+                                        <td class="inv-col-product" data-label="Product &amp; Variation">
                                             <div class="inv-search-wrap">
                                                 <input type="text" class="form-control product-search-input"
                                                        value="{% if item.inventory %}{{ item.inventory.product.product_name }}{% endif %}"
@@ -181,10 +220,10 @@
                                                 <option value="">-- Select variation --</option>
                                             </select>
                                         </td>
-                                        <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="{{ item.quantity }}" required></td>
-                                        <td><input type="text" class="form-control unit-price-display" readonly value="{{ item.unit_price|floatformat:2 }}"></td>
-                                        <td><input type="text" class="form-control row-total" readonly value="{{ item.total|floatformat:2 }}"></td>
-                                        <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+                                        <td data-label="Qty"><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="{{ item.quantity }}" required></td>
+                                        <td data-label="Unit Price ({{ currency_symbol }})"><input type="text" class="form-control unit-price-display" readonly value="{{ item.unit_price|floatformat:2 }}"></td>
+                                        <td class="inv-col-subtotal" data-label="Subtotal ({{ currency_symbol }})"><input type="text" class="form-control row-total" readonly value="{{ item.total|floatformat:2 }}"></td>
+                                        <td class="inv-col-remove"><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
                                     </tr>
                                     {% endfor %}
                                 </tbody>
@@ -263,15 +302,15 @@
             const tr = document.createElement('tr');
             tr.className = 'item-row special-row';
             tr.innerHTML = `
-                <td>
+                <td class="inv-col-product" data-label="Product Details">
                     <input type="text" name="custom_product_name[]" class="form-control mb-1" placeholder="Product name" required>
                     <input type="text" name="custom_variation[]" class="form-control form-control-sm mb-1" placeholder="Variation / Size / Color (optional)">
                     <textarea name="custom_details[]" rows="2" class="form-control form-control-sm" placeholder="Specs or sourcing details (optional)"></textarea>
                 </td>
-                <td><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="1" required></td>
-                <td><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" placeholder="0.00" required></td>
-                <td><input type="text" class="form-control special-row-total" readonly placeholder="0.00"></td>
-                <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+                <td data-label="Qty"><input type="number" name="custom_quantity[]" class="form-control special-qty-input" min="1" value="1" required></td>
+                <td data-label="Unit Price ({{ currency_symbol }})"><input type="number" name="custom_unit_price[]" class="form-control special-price-input" min="0" step="any" placeholder="0.00" required></td>
+                <td class="inv-col-subtotal" data-label="Subtotal ({{ currency_symbol }})"><input type="text" class="form-control special-row-total" readonly placeholder="0.00"></td>
+                <td class="inv-col-remove"><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
             `;
             itemsBody.appendChild(tr);
             bindSpecialRow(tr);
@@ -358,7 +397,7 @@
             const tr = document.createElement('tr');
             tr.className = 'item-row standard-row';
             tr.innerHTML = `
-                <td>
+                <td class="inv-col-product" data-label="Product &amp; Variation">
                     <div class="inv-search-wrap">
                         <input type="text" class="form-control product-search-input" placeholder="Search product..." autocomplete="off">
                         <input type="hidden" name="inventory_id[]" class="inventory-id-input" required>
@@ -366,10 +405,10 @@
                     </div>
                     <select name="selected_variation[]" class="form-select form-select-sm variation-select mt-2 d-none"><option value="">-- Select variation --</option></select>
                 </td>
-                <td><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
-                <td><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
-                <td><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
-                <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
+                <td data-label="Qty"><input type="number" name="quantity[]" class="form-control qty-input" min="1" value="1" required></td>
+                <td data-label="Unit Price ({{ currency_symbol }})"><input type="text" class="form-control unit-price-display" readonly placeholder="0.00"></td>
+                <td class="inv-col-subtotal" data-label="Subtotal ({{ currency_symbol }})"><input type="text" class="form-control row-total" readonly placeholder="0.00"></td>
+                <td class="inv-col-remove"><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn">&times;</button></td>
             `;
             itemsBody.appendChild(tr);
             bindStandardRow(tr);

@@ -6,5 +6,7 @@ class ImsConfig(AppConfig):
     name = 'ims'
     
     def ready(self):
+        from ims.utils.image_optimizer import configure_pillow
+        configure_pillow()
         import ims.signals
         import ims.cache_signals  # Import cache invalidation signals
