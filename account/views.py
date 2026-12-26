@@ -135,11 +135,8 @@ class OwnerRegisterView(View):
                 is_active=True
             )
 
-            # Schedule deactivation at trial_end (Celery)
-            deactivate_subscription.apply_async(
-                args=[str(subscription.id)],
-                eta=trial_end
-            )
+            # Expiration is handled periodically by Celery Beat (sweep_expired_subscriptions)
+            # to avoid Redis visibility_timeout redelivery storms on multi-day ETA tasks.
 
             if user_exists:
                 # User already exists - add them to this new organization

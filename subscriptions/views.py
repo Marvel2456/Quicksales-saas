@@ -179,12 +179,6 @@ def _finalize_successful_payment(reference):
                 is_active=True,
             ).exclude(id=subscription.id).update(is_active=False)
 
-            if subscription.end_date > timezone.now():
-                deactivate_subscription.apply_async(
-                    args=[str(subscription.id)],
-                    eta=subscription.end_date,
-                )
-
             _dispatch_subscription_success_email(subscription)
 
         return "completed_now", payment
@@ -863,13 +857,6 @@ def create_payment(request):
             # Activate subscription immediately
             subscription.is_active = True
             subscription.save()
-            
-            # Schedule deactivation task
-            if subscription.end_date > timezone.now():
-                deactivate_subscription.apply_async(
-                    args=[str(subscription.id)],
-                    eta=subscription.end_date
-                )
             
             # Queue confirmation email — never blocks the request
             _dispatch_subscription_success_email(subscription)

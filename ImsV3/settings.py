@@ -212,7 +212,7 @@ CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
 CELERY_BEAT_SCHEDULE = {
     'sweep-expired-subscriptions': {
         'task': 'sweep_expired_subscriptions',
-        'schedule': 3600,  # Every 1 hour (in seconds)
+        'schedule': 900,  # Every 15 minutes (in seconds)
     },
     'send-trial-expiry-reminders': {
         'task': 'send_trial_expiry_reminders',
