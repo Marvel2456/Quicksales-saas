@@ -108,27 +108,38 @@ logger = logging.getLogger(__name__)
 @shared_task(name="deactivate_subscription", bind=True, max_retries=3)
 def deactivate_subscription(self, subscription_id: str):
     """
-    Deactivate subscription and send expiry email to owner
+    Idempotently deactivate an expired subscription and queue the expiry email once.
     """
     try:
-        subscription = Subscription.objects.select_related(
-            'organization', 
-            'organization__owned_by'
-        ).get(id=subscription_id)
-        
-        # Deactivate the subscription
-        subscription.is_active = False
-        subscription.save()
+        now = timezone.now()
+        updated = Subscription.objects.filter(
+            id=subscription_id,
+            is_active=True,
+            end_date__lte=now,
+        ).update(is_active=False, updated_at=now)
+
+        if updated == 0:
+            logger.info(
+                f"deactivate_subscription: Subscription {subscription_id} already inactive, "
+                f"not yet expired, or not found; skipping."
+            )
+            return
+
         logger.info(f"Deactivated subscription {subscription_id}")
-        
+
+        subscription = Subscription.objects.select_related(
+            'organization',
+            'organization__owned_by',
+        ).get(id=subscription_id)
+
         # Queue the expiry email separately so a mail failure never causes
         # the deactivation itself to be retried.
-        owner = subscription.organization.owned_by
+        owner = subscription.organization.owned_by if subscription.organization else None
         if owner and owner.email:
             task_send_subscription_expired_email.delay(
-                owner.id, subscription.organization.id, subscription_id
+                owner.id, subscription.organization.id, str(subscription_id)
             )
-            
+
     except Subscription.DoesNotExist:
         logger.error(f"Subscription {subscription_id} not found")
     except Exception as exc:
@@ -140,18 +151,15 @@ def deactivate_subscription(self, subscription_id: str):
 @shared_task(name="sweep_expired_subscriptions", bind=True, max_retries=3)
 def sweep_expired_subscriptions(self):
     """
-    SAFETY NET: Periodic sweep that catches any expired subscriptions whose
-    one-shot Celery ETA deactivation task was lost (e.g. after a worker/Redis restart).
-    
-    This should run every hour via Celery Beat. It finds all subscriptions where
-    is_active=True but end_date has already passed, deactivates them, and sends
-    expiry emails to their owners.
+    Periodic sweep that finds all subscriptions where is_active=True and
+    end_date has passed, atomically deactivates each one, and queues the
+    expiry email at most once per subscription.
     """
     try:
         now = timezone.now()
         expired = Subscription.objects.filter(
             is_active=True,
-            end_date__lt=now
+            end_date__lte=now,
         ).select_related('organization', 'organization__owned_by')
 
         count = expired.count()
@@ -161,9 +169,17 @@ def sweep_expired_subscriptions(self):
 
         logger.warning(f"sweep_expired_subscriptions: Found {count} overdue subscription(s). Deactivating...")
 
+        deactivated = 0
         for sub in expired:
-            sub.is_active = False
-            sub.save(update_fields=['is_active', 'updated_at'])
+            updated = Subscription.objects.filter(
+                id=sub.id,
+                is_active=True,
+                end_date__lte=now,
+            ).update(is_active=False, updated_at=now)
+            if updated == 0:
+                continue
+
+            deactivated += 1
             logger.info(f"Sweep deactivated subscription {sub.id} for org {sub.organization_id}")
 
             # Send expiry email
@@ -176,7 +192,7 @@ def sweep_expired_subscriptions(self):
                 except Exception as email_exc:
                     logger.error(f"Failed to queue expiry email for sub {sub.id}: {email_exc}")
 
-        logger.info(f"sweep_expired_subscriptions: Deactivated {count} subscription(s).")
+        logger.info(f"sweep_expired_subscriptions: Deactivated {deactivated} subscription(s).")
 
     except Exception as exc:
         logger.error(f"sweep_expired_subscriptions failed: {exc}")
@@ -417,9 +433,22 @@ def task_send_ticket_created_email(self, ticket_id, recipient_id, organization_i
 
 @shared_task(bind=True, max_retries=5, default_retry_delay=60, name="task_send_subscription_expired_email")
 def task_send_subscription_expired_email(self, user_id, organization_id, subscription_id):
-    """Send the subscription-expired email to the owner (called by deactivate_subscription)."""
+    """Send the subscription-expired email to the owner at most once per subscription."""
     from .models import CustomUser, Organization
+    claimed = False
     try:
+        claimed_rows = Subscription.objects.filter(
+            id=subscription_id,
+            expiry_email_sent=False,
+        ).update(expiry_email_sent=True)
+        if claimed_rows == 0:
+            logger.info(
+                f"task_send_subscription_expired_email: Expiry email already sent "
+                f"(or subscription missing) for subscription {subscription_id}; skipping."
+            )
+            return
+        claimed = True
+
         user = CustomUser.objects.get(id=user_id)
         org = Organization.objects.get(id=organization_id)
         subject = "Your Marvex Quicksales subscription has expired"
@@ -440,7 +469,11 @@ def task_send_subscription_expired_email(self, user_id, organization_id, subscri
             html_message=html_message,
         )
         logger.info(f"Subscription expired email sent to {user.email}")
+    except (CustomUser.DoesNotExist, Organization.DoesNotExist) as exc:
+        logger.error(f"task_send_subscription_expired_email missing record for sub {subscription_id}: {exc}")
     except Exception as exc:
+        if claimed:
+            Subscription.objects.filter(id=subscription_id).update(expiry_email_sent=False)
         logger.error(f"task_send_subscription_expired_email failed user {user_id}: {exc}")
         raise self.retry(exc=exc)
 
