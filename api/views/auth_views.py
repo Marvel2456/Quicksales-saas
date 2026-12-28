@@ -158,6 +158,14 @@ class MobileRegisterView(APIView):
 
     @extend_schema(request=RegisterSerializer, tags=["Auth"])
     def post(self, request):
+        from account.anti_spam import check_registration_rate_limit
+        allowed, _ = check_registration_rate_limit(request, scope="api_register")
+        if not allowed:
+            return Response(
+                {"detail": "Too many registration attempts. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -234,10 +242,6 @@ class MobileRegisterView(APIView):
                 end_date=trial_end,
                 is_active=True,
             )
-            try:
-                deactivate_subscription.apply_async(args=[str(subscription.id)], eta=trial_end)
-            except Exception:
-                pass
 
             if existing_user:
                 user = existing_user

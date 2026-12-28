@@ -2,6 +2,7 @@ from django.forms import ModelForm
 from django import forms
 from django.contrib.auth.forms import SetPasswordForm
 from .models import Branch, CustomUser, ActivityLog, Organization
+from .anti_spam import contains_spam_or_url, is_valid_phone_number
 from django.contrib.auth.forms import UserCreationForm, UserChangeForm
 
 
@@ -112,6 +113,10 @@ class OwnerRegisterForm(forms.Form):
         val = self.cleaned_data.get('first_name', '').strip()
         if not val:
             raise forms.ValidationError("First name is required.")
+        if len(val) > 40:
+            raise forms.ValidationError("First name must be 40 characters or fewer.")
+        if contains_spam_or_url(val, allow_tld_only=False):
+            raise forms.ValidationError("Please enter a valid first name without links or promotional text.")
         return val
 
     def clean_email(self):
@@ -124,24 +129,34 @@ class OwnerRegisterForm(forms.Form):
         val = self.cleaned_data.get('last_name', '').strip()
         if not val:
             raise forms.ValidationError("Last name is required.")
+        if len(val) > 40:
+            raise forms.ValidationError("Last name must be 40 characters or fewer.")
+        if contains_spam_or_url(val, allow_tld_only=False):
+            raise forms.ValidationError("Please enter a valid last name without links or promotional text.")
         return val
 
     def clean_phone_number(self):
         val = self.cleaned_data.get('phone_number', '').strip()
         if not val:
             raise forms.ValidationError("Phone number is required.")
+        if not is_valid_phone_number(val):
+            raise forms.ValidationError("Please enter a valid phone number.")
         return val
 
     def clean_organization_name(self):
         val = self.cleaned_data.get('organization_name', '').strip()
         if not val:
             raise forms.ValidationError("Organization name cannot be empty. Please enter your organization name.")
+        if contains_spam_or_url(val, allow_tld_only=True):
+            raise forms.ValidationError("Please enter a valid organization name without URLs or promotional text.")
         return val
 
     def clean_branch_name(self):
         branch_name = self.cleaned_data.get('branch_name', '').strip()
         if not branch_name:
             raise forms.ValidationError("Branch name cannot be empty. Please enter a branch name.")
+        if contains_spam_or_url(branch_name, allow_tld_only=True):
+            raise forms.ValidationError("Please enter a valid branch name without URLs or promotional text.")
         return branch_name
 
     def clean_branch_address(self):
