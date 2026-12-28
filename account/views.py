@@ -27,6 +27,14 @@ from .tasks import (
     task_send_welcome_email,
     task_send_password_reset_email,
 )
+from .anti_spam import (
+    check_registration_rate_limit,
+    get_client_ip,
+    is_turnstile_enabled,
+    make_form_token,
+    verify_form_token,
+    verify_turnstile_token,
+)
 from django.utils.timezone import make_aware
 
 # Create your views here.
@@ -51,16 +59,66 @@ def _render_verification_sent(request, email):
 
 
 class OwnerRegisterView(View):
+    def _register_context(self, form):
+        return {
+            'form': form,
+            'form_token': make_form_token(),
+            'turnstile_site_key': settings.TURNSTILE_SITE_KEY if is_turnstile_enabled() else '',
+        }
+
     def get(self, request):
         form = OwnerRegisterForm()
-        return render(request, 'account/register.html', {'form': form})
+        return render(request, 'account/register.html', self._register_context(form))
 
     def post(self, request):
+        # 1. Honeypot check: bots fill invisible fields that humans never see.
+        if request.POST.get('website_url', '').strip():
+            return render(
+                request,
+                'account/register.html',
+                self._register_context(OwnerRegisterForm()),
+                status=400,
+            )
+
+        # 2. Redis IP rate limiting
+        allowed, _ = check_registration_rate_limit(request, scope='web_register')
+        if not allowed:
+            messages.error(request, 'Too many registration attempts. Please try again later.')
+            return render(
+                request,
+                'account/register.html',
+                self._register_context(OwnerRegisterForm(request.POST)),
+                status=429,
+            )
+
+        # 3. Signed form timing check (blocks instant automated POSTs)
+        if not verify_form_token(request.POST.get('form_token', '')):
+            messages.error(request, 'Please take a moment to review your details and submit again.')
+            return render(
+                request,
+                'account/register.html',
+                self._register_context(OwnerRegisterForm(request.POST)),
+                status=400,
+            )
+
+        # 4. Cloudflare Turnstile check (active when TURNSTILE_SITE_KEY & SECRET_KEY are set)
+        if not verify_turnstile_token(
+            request.POST.get('cf-turnstile-response', ''),
+            remote_ip=get_client_ip(request),
+        ):
+            messages.error(request, 'Security verification failed. Please complete the check and try again.')
+            return render(
+                request,
+                'account/register.html',
+                self._register_context(OwnerRegisterForm(request.POST)),
+                status=400,
+            )
+
         form = OwnerRegisterForm(request.POST, request.FILES)
 
         if not form.is_valid():
             print(form.errors)
-            return render(request, 'account/register.html', {'form': form})
+            return render(request, 'account/register.html', self._register_context(form))
 
         # Extract cleaned data
         email = form.cleaned_data['email'].strip().lower()
@@ -82,7 +140,7 @@ class OwnerRegisterView(View):
             ).exists()
             if duplicate:
                 messages.error(request, f'You already own an organization called "{organization_name}". Please choose a different name.')
-                return render(request, 'account/register.html', {'form': form})
+                return render(request, 'account/register.html', self._register_context(form))
         
         with transaction.atomic():
             trial_start = timezone.now()
@@ -258,6 +316,18 @@ def check_email(request):
 
 def resend_verification_email(request):
     if request.method != 'POST':
+        return redirect('login')
+
+    allowed, _ = check_registration_rate_limit(
+        request,
+        scope='resend_verify',
+        burst_limit=5,
+        burst_window=900,
+        hourly_limit=10,
+        hourly_window=3600,
+    )
+    if not allowed:
+        messages.error(request, 'Too many verification requests. Please wait a few minutes and try again.')
         return redirect('login')
 
     email = request.POST.get('email', '').strip().lower()
